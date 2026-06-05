@@ -1,0 +1,6 @@
+{
+  "name": "台灣車牌選號與模糊查詢系統",
+  "description": "提供全台監理所普通自小客車牌一鍵查詢、多維度模糊比對與排除4、車牌特徵分析（連號、對子、鐵支、步步高升）、及爬蟲架構教育式模擬檢視。",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

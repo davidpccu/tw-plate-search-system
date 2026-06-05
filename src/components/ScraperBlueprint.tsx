@@ -15,10 +15,10 @@ export const ScraperBlueprint: React.FC = () => {
         <div>
           <h2 className="text-xl font-bold text-zinc-900 dark:text-zinc-100 flex items-center gap-2">
             <BookOpen className="text-indigo-500" size={22} />
-            公路監理網「選號車牌」逆向與資料庫架構設計
+            公路監理網「選號車牌」合規監控與資料庫架構設計
           </h2>
           <p className="text-xs text-zinc-500 dark:text-zinc-400 mt-1">
-            由全棧資深爬蟲工程師撰寫的電子公路監理網 (mvdis.gov.tw) 逆向破譯與百萬級車牌高併發架構
+            針對 mvdis.gov.tw 選號頁的低頻查詢、人工驗證、資料庫快取與告警設計
           </p>
         </div>
 
@@ -33,7 +33,7 @@ export const ScraperBlueprint: React.FC = () => {
             }`}
           >
             <Code size={13} />
-            監理站 API 逆向
+            查詢流程盤點
           </button>
           <button
             onClick={() => setActiveTab('anti')}
@@ -44,7 +44,7 @@ export const ScraperBlueprint: React.FC = () => {
             }`}
           >
             <ShieldCheck size={13} />
-            反爬防禦突破
+            合規限制與節流
           </button>
           <button
             onClick={() => setActiveTab('db')}
@@ -68,27 +68,27 @@ export const ScraperBlueprint: React.FC = () => {
               <span className="text-xs font-mono font-bold text-indigo-600 dark:text-indigo-400 break-all">
                 POST /m3-emv-plate/webpickno/queryPickNo
               </span>
-              <p className="text-[11px] text-zinc-500 mt-2">監理站查詢的 HTML 自選車牌主要端點，需攜帶驗證碼認證 Session。</p>
+              <p className="text-[11px] text-zinc-500 mt-2">監理站查詢的 HTML 自選車牌主要端點，需攜帶合法 Session 與人工輸入驗證碼。</p>
             </div>
             <div className="p-4 bg-white dark:bg-zinc-900 border border-zinc-100 dark:border-zinc-800 rounded-xl">
               <span className="text-[10px] font-bold text-zinc-400 uppercase tracking-wider block mb-1">Captcha Endpoint</span>
               <span className="text-xs font-mono font-bold text-orange-600 dark:text-orange-400 break-all">
                 GET /m3-emv-plate/captcha.jpg?t=17175...
               </span>
-              <p className="text-[11px] text-zinc-500 mt-2">回傳一個 5 碼高對比混淆線條的數字圖片，SessionCookie 與驗證碼強綁定。</p>
+              <p className="text-[11px] text-zinc-500 mt-2">驗證碼與 Session Cookie 綁定；系統應保留人工輸入/授權流程，不自動破解。</p>
             </div>
             <div className="p-4 bg-white dark:bg-zinc-900 border border-zinc-100 dark:border-zinc-800 rounded-xl">
               <span className="text-[10px] font-bold text-zinc-400 uppercase tracking-wider block mb-1">Query Method</span>
               <span className="text-xs font-mono font-bold text-emerald-600 dark:text-emerald-400">
                 APPLICATION-X-WWW-FORM-URLENCODED
               </span>
-              <p className="text-[11px] text-zinc-500 mt-2">回傳格式為帶有內聯 Table 列的 JSP 動態網頁。需要 cheerio/parser 切割。</p>
+              <p className="text-[11px] text-zinc-500 mt-2">回傳格式為帶有內聯 Table 列的 JSP 動態網頁。可由 parser 擷取表格資料後快取，並以低頻率重新查詢。</p>
             </div>
           </div>
 
           <div className="bg-zinc-900 text-zinc-100 p-5 rounded-xl font-mono text-xs overflow-x-auto border border-zinc-950 shadow-inner">
             <div className="border-b border-zinc-800 pb-3 mb-3 flex items-center justify-between text-zinc-400 text-[11px]">
-              <span>📡 Node.js (Axios + Cheerio) 抓取自小客選號車牌核心邏輯比對範例</span>
+              <span>📡 Node.js 合規查詢與快取自小客選號車牌邏輯範例</span>
               <span className="bg-zinc-800 px-2 py-0.5 rounded text-zinc-300">TypeScript</span>
             </div>
             <pre className="leading-relaxed">
@@ -109,21 +109,19 @@ async function fetchTaiwanPlates(deptCode: string, stationCode: string) {
   // 1. 初始化進入頁面，獲取預設 Session Cookie 元數據
   const initRes = await session.get('/m3-emv-plate/webpickno/queryPickNo');
   
-  // 2. 下載驗證碼並使用 CNN 模組/ddddocr 即時解出
-  const captchaBuf = await session.get(\`/m3-emv-plate/captcha.jpg?t=\${Date.now()}\`, {
-    responseType: 'arraybuffer'
-  });
-  const captchaCode = await solveCaptchaFromBuffer(Buffer.from(captchaBuf.data)); // "68729"
+  // 2. 由人工/授權流程輸入驗證碼；不要自動破解或繞過驗證機制
+  const captchaCode = await promptOperatorForCaptcha(initRes.data);
 
   // 3. 組裝監理站對接 Form 載荷
   const payload = new URLSearchParams({
     'method': 'queryPickNo',
-    'searchType': '1',             // 1: 普通自小客選號車牌
-    'deptCode': deptCode,         // e.g. "A" 台北市監理區
-    'stationCode': stationCode,   // e.g. "01" 松山本所
+    'searchType': '1',             // 普通自小客選號車牌
+    'deptCode': deptCode,         // 限定臺北區或臺中區
+    'stationCode': stationCode,   // 轄下分站
     'captcha': captchaCode,
     'queryPlateNo': '',           // 為空代表查全部可選
-    'plateType': '2'              // 2: 小汽(機)車
+    'plateStyle': 'new',          // 新式車牌
+    'energyType': 'nonElectric'    // 非電能
   });
 
   // 4. 發送請求，取得監理站回傳的 JSP 原始表格
@@ -150,19 +148,19 @@ async function fetchTaiwanPlates(deptCode: string, stationCode: string) {
         <div className="space-y-6 animate-fade-in">
           <div className="bg-amber-50 border border-amber-200 rounded-xl p-4 text-xs text-amber-800 dark:bg-amber-950/20 dark:border-amber-900/40 dark:text-amber-400">
             <h4 className="font-bold flex items-center gap-1.5 mb-1 text-sm">
-              <Zap size={14} />爬蟲注意：監理站的三大防禦盾牌 (Anti-Bot Safeguards)
+              <Zap size={14} />合規注意：監理站查詢頁的三項限制
             </h4>
             <ul className="list-disc pl-5 space-y-1 mt-1">
-              <li><strong>Session 一次性鎖定：</strong> 查詢 POST 時，會將 Cookie 和驗證碼進行校驗。驗證碼一旦不正確，整組 Session 即刻失效，需重新進行 HTTP GET 刷新 Session 狀態機。</li>
-              <li><strong>Cloudflare / WAF 頻率防火牆：</strong> 連續併發超過一定 threshold (通常為每分鐘單一 IP 超過 40 次) 將觸發 Cloudflare JS 質詢或 403 Forbidden。</li>
-              <li><strong>動態 IP 封鎖與黑名單：</strong> 電子公路網會對大眾機房 IP (如 AWS, Google Cloud, Azure) 進行網段阻隔，必須穿透家用代理 (住宅代理 IP Pool)。</li>
+              <li><strong>Session 與驗證碼綁定：</strong> 查詢 POST 會校驗 Cookie 與驗證碼；驗證失敗時應回到人工驗證流程並降低查詢頻率。</li>
+              <li><strong>頻率限制與服務穩定性：</strong> 監控系統應低頻輪詢、快取結果並避免造成官方服務負擔。</li>
+              <li><strong>官方條款與身分驗證：</strong> 選號與轉帳涉及自然人憑證與繳費；本系統僅做候選號碼監控與提醒，不代替正式申辦。</li>
             </ul>
           </div>
 
           <div className="space-y-4">
             <h3 className="text-sm font-bold text-zinc-900 dark:text-zinc-100 flex items-center gap-2">
               <Layers className="text-indigo-500" size={16} />
-              業界突破反爬蟲的最佳實踐 (Advanced Defeating Tactics)
+              合規監控最佳實踐
             </h3>
             
             <div className="grid grid-cols-1 md:grid-cols-2 gap-4 text-xs">
@@ -170,10 +168,9 @@ async function fetchTaiwanPlates(deptCode: string, stationCode: string) {
                 <div className="absolute top-3 right-3 text-emerald-500 bg-emerald-50 rounded-full p-1 dark:bg-emerald-950/50">
                   <ShieldCheck size={14} />
                 </div>
-                <h4 className="font-bold text-zinc-800 dark:text-zinc-200">1. CAPTCHA 輕量級 OCR 解密方案</h4>
+                <h4 className="font-bold text-zinc-800 dark:text-zinc-200">1. 保留人工驗證與審計紀錄</h4>
                 <p className="text-zinc-500 mt-1 leading-relaxed">
-                  監理站的驗證碼並未加載動態噪點或人機圖形，僅為純扭曲數字。
-                  免去付費打碼 API (如 2Captcha)，使用 Python 開源 <strong>ddddocr</strong> 或 Node.js 的 <strong>Tesseract.js</strong>，在本地加載已經訓練完成的 TensorFlow 卷積神經網路 (CNN) 模型，其辨識率在 95% 以上，解碼時間在 150ms 內，完全實現零成本且高效率運作。
+                  驗證碼是官方的人機驗證控制點；建議採用人工輸入、明確授權與查詢審計紀錄，避免自動破解或繞過。
                 </p>
               </div>
 
@@ -181,10 +178,9 @@ async function fetchTaiwanPlates(deptCode: string, stationCode: string) {
                 <div className="absolute top-3 right-3 text-indigo-500 bg-indigo-50 rounded-full p-1 dark:bg-indigo-950/50">
                   <Zap size={14} />
                 </div>
-                <h4 className="font-bold text-zinc-800 dark:text-zinc-200">2. TLS 指紋與高級瀏覽器特徵模擬</h4>
+                <h4 className="font-bold text-zinc-800 dark:text-zinc-200">2. 固定低頻輪詢與結果快取</h4>
                 <p className="text-zinc-500 mt-1 leading-relaxed">
-                  WAF 可能會校驗請求的 TLS / JA3 指紋。若使用預設的 HTTP 客戶端 (Node.js Axios / Python Request) 會與典型瀏覽器指紋不符。
-                  必須調用 <strong>Playwright / Puppeteer Extra Stealth</strong> 同步渲染，或在 Axios 中使用 <code>tls-client</code> or <code>curl-impersonate</code>，偽造 Chrome 的 HTTP/2 握手包，避免被 5 毫秒內檢測並阻斷。
+                  以分鐘級排程、去重快取與告警差異比對取代高併發掃描；只有在使用者明確觸發或排程到期時才查詢官方頁面。
                 </p>
               </div>
             </div>

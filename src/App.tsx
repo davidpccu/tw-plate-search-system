@@ -6,7 +6,9 @@
 import React, { useState, useEffect, useCallback } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
 import { 
-  MOTOR_VEHICLE_OFFICES, 
+  MVDIS_PICK_NO_URL,
+  TARGET_PLATE_PROFILE,
+  TRACKED_MOTOR_VEHICLE_OFFICES,
   analyzePlateNumber 
 } from './data';
 import { 
@@ -48,8 +50,9 @@ export default function App() {
     excludeDigits: '4', // Exclude 4 by default
     categories: [], // empty means all
     officeId: 'all',
-    stationId: 'all'
-  } as any);
+    stationId: 'all',
+    maxPrice: 3000
+  });
 
   // Prices and custom constraints
   const [maxPrice, setMaxPrice] = useState<number>(3000);
@@ -225,7 +228,7 @@ export default function App() {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           officeId: filters.officeId,
-          stationId: filters.stationId === 'all' ? 'tp-main' : filters.stationId
+          stationId: filters.stationId === 'all' ? undefined : filters.stationId
         })
       });
       if (res.ok) {
@@ -258,10 +261,11 @@ export default function App() {
       excludeDigits: '4',
       categories: [],
       officeId: 'all',
-      stationId: 'all'
+      stationId: 'all',
+      maxPrice: 3000
     });
     setMaxPrice(3000);
-    triggerNotification('已重設為預設篩選（不含數字 4）', 'info');
+    triggerNotification('已重設為北區+中區、非電能自小客車新式車牌監控預設值（不含數字 4）', 'info');
   };
 
   // Reservation Flow
@@ -281,7 +285,7 @@ export default function App() {
   };
 
   // Stations dictionary lookup safely
-  const selectedOffice = MOTOR_VEHICLE_OFFICES.find(o => o.id === filters.officeId);
+  const selectedOffice = TRACKED_MOTOR_VEHICLE_OFFICES.find(o => o.id === filters.officeId);
 
   return (
     <div className="min-h-screen bg-zinc-50 dark:bg-zinc-950 text-zinc-900 dark:text-zinc-100 flex flex-col font-sans transition-colors duration-300">
@@ -320,16 +324,16 @@ export default function App() {
             <div>
               <div className="flex items-center gap-2">
                 <h1 className="text-lg font-black tracking-tight text-zinc-950 dark:text-white">
-                  公路監理 ‧ 車牌選號智慧比對系統
+                  公路監理 ‧ 北中區自小客新式車牌監控
                 </h1>
                 <span className="hidden sm:inline-flex items-center px-1.5 py-0.5 rounded-md text-[10px] font-bold bg-zinc-100 dark:bg-zinc-800 text-zinc-600 dark:text-zinc-400">
-                  v2.8-RELEASE
+                  v2.9-TARGETED
                 </span>
               </div>
               <p className="text-xs text-zinc-500 dark:text-zinc-400 mt-0.5 font-medium flex items-center gap-1">
-                <span>直連模擬公路局查詢</span>
+                <a href={MVDIS_PICK_NO_URL} target="_blank" rel="noreferrer" className="hover:text-indigo-500">監理服務網選號及轉帳作業</a>
                 <span>&bull;</span>
-                <span className="text-emerald-500 font-bold">全台 35 間主動轄下分站過濾</span>
+                <span className="text-emerald-500 font-bold">{TARGET_PLATE_PROFILE.queryScope} / {TARGET_PLATE_PROFILE.energyType} / {TARGET_PLATE_PROFILE.plateStyle}</span>
               </p>
             </div>
           </div>
@@ -527,8 +531,8 @@ export default function App() {
                     onChange={(e) => setFilters(prev => ({ ...prev, officeId: e.target.value, stationId: 'all' }))}
                     className="w-full bg-zinc-100 dark:bg-zinc-800 text-xs px-3 py-2.5 rounded-lg border border-transparent outline-none pl-9 focus:border-indigo-500 transition-all font-semibold"
                   >
-                    <option value="all">全台灣 (一網打盡交叉查詢)</option>
-                    {MOTOR_VEHICLE_OFFICES.map(o => (
+                    <option value="all">北區 + 中區全部監理所</option>
+                    {TRACKED_MOTOR_VEHICLE_OFFICES.map(o => (
                       <option key={o.id} value={o.id}>{o.name}</option>
                     ))}
                   </select>
@@ -597,7 +601,7 @@ export default function App() {
                   {isTriggeringCrawl ? '同步監理網中...' : '這站給我查一下！'}
                 </button>
                 <p className="text-[10px] text-zinc-400 text-center mt-1.5">
-                  選擇特定監理所後，可以使用此按鍵單擊直接穿透、模擬即時 HTTP POST 爬起本站新品。
+                  監控範圍限定為臺北區與臺中區；單站觸發會沿用非電能自小客車新式車牌條件。
                 </p>
               </div>
 
@@ -746,7 +750,7 @@ export default function App() {
                   <AlertCircle size={40} className="text-zinc-300 dark:text-zinc-700" />
                   <h4 className="font-bold text-zinc-800 dark:text-zinc-200">未找到符合條件的普通自選車牌</h4>
                   <p className="text-xs text-zinc-400 max-w-sm">
-                    當前篩選排除了包含 "{filters.excludeDigits}" 號，或是預算與監理所不符。請嘗試放寬模糊欄位，或開啟右上方「啟動背景輪詢」讓爬蟲為您持續發現全台新上架普通車牌。
+                    當前篩選排除了包含 "{filters.excludeDigits}" 號，或是預算與臺北區/臺中區監理所不符。請嘗試放寬模糊欄位，或開啟右上方輪詢持續追蹤目標區域新上架車牌。
                   </p>
                 </div>
               ) : (

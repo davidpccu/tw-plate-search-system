@@ -5,6 +5,18 @@
 
 import { Office, Plate, PlateCategory } from './types';
 
+export const MVDIS_PICK_NO_URL = 'https://www.mvdis.gov.tw/m3-emv-plate/webpickno/queryPickNo';
+
+export const TARGET_OFFICE_IDS = ['taipei-area', 'taichung-area'] as const;
+
+export const TARGET_PLATE_PROFILE = {
+  vehicleType: '汽車 / 自小客車',
+  energyType: '非電能',
+  plateStyle: '新式車牌',
+  queryScope: '臺北區 + 臺中區監理所',
+  plateFormat: 'ABC-1234',
+} as const;
+
 export const MOTOR_VEHICLE_OFFICES: Office[] = [
   {
     id: 'taipei-city',
@@ -42,6 +54,18 @@ export const MOTOR_VEHICLE_OFFICES: Office[] = [
     ]
   }
 ];
+
+export const TRACKED_MOTOR_VEHICLE_OFFICES = MOTOR_VEHICLE_OFFICES.filter(office =>
+  (TARGET_OFFICE_IDS as readonly string[]).includes(office.id)
+);
+
+export function isTrackedOfficeId(officeId: string): boolean {
+  return (TARGET_OFFICE_IDS as readonly string[]).includes(officeId);
+}
+
+export function isNewStylePassengerPlateNumber(plateNumber: string): boolean {
+  return /^[A-Z]{3}-\d{4}$/.test(plateNumber);
+}
 
 // Helper to determine plate category and base cost
 export function analyzePlateNumber(digits: string): { category: PlateCategory; price: number } {
@@ -101,11 +125,12 @@ const LETTER_SERIES = [
 
 // Generate dynamic plate
 export function generateRandomPlate(officeId?: string, stationId?: string): Plate {
-  const office = officeId 
-    ? MOTOR_VEHICLE_OFFICES.find(o => o.id === officeId) 
-    : MOTOR_VEHICLE_OFFICES[Math.floor(Math.random() * MOTOR_VEHICLE_OFFICES.length)];
-  
-  const realOffice = office || MOTOR_VEHICLE_OFFICES[0];
+  const officePool = TRACKED_MOTOR_VEHICLE_OFFICES;
+  const office = officeId
+    ? officePool.find(o => o.id === officeId)
+    : officePool[Math.floor(Math.random() * officePool.length)];
+
+  const realOffice = office || officePool[0];
   const station = stationId
     ? realOffice.stations.find(s => s.id === stationId)
     : realOffice.stations[Math.floor(Math.random() * realOffice.stations.length)];

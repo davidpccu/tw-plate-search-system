@@ -6,7 +6,14 @@
 import express from 'express';
 import path from 'path';
 import { createServer as createViteServer } from 'vite';
-import { generateInitialPlates, generateRandomPlate, MOTOR_VEHICLE_OFFICES } from './src/data';
+import {
+  MVDIS_PICK_NO_URL,
+  TARGET_PLATE_PROFILE,
+  TRACKED_MOTOR_VEHICLE_OFFICES,
+  generateInitialPlates,
+  generateRandomPlate,
+  isNewStylePassengerPlateNumber,
+} from './src/data';
 import { Plate, ScraperLog, ScraperStatus, PlateCategory } from './src/types';
 
 const app = express();
@@ -15,27 +22,29 @@ const PORT = process.env.PORT ? parseInt(process.env.PORT, 10) : 3000;
 app.use(express.json());
 
 // In-Memory Database
-let plates: Plate[] = [];
+let plates: Plate[] = generateInitialPlates(120).filter(plate =>
+  isNewStylePassengerPlateNumber(plate.number)
+);
 let logs: ScraperLog[] = [
   {
     id: 'init-1',
     timestamp: new Date().toISOString(),
     level: 'info',
-    message: '監理站選號自動化系統 - 爬蟲模組啟動成功。',
+    message: `監理站選號監控設定完成：${TARGET_PLATE_PROFILE.queryScope}／${TARGET_PLATE_PROFILE.vehicleType}／${TARGET_PLATE_PROFILE.energyType}／${TARGET_PLATE_PROFILE.plateStyle}。`,
     source: 'db'
   },
   {
     id: 'init-2',
     timestamp: new Date().toISOString(),
     level: 'info',
-    message: '全域代理 IP 池 (Proxy Pool) 初始化，可用節點共 45 個。',
+    message: '低頻輪詢與快取策略初始化完成，避免對官方服務造成負擔。',
     source: 'proxy'
   },
   {
     id: 'init-3',
     timestamp: new Date().toISOString(),
     level: 'success',
-    message: '本機暫存區就緒，等待爬蟲啟動獲取即時數據。',
+    message: `本機暫存區已載入 ${plates.length} 筆目標格式 (${TARGET_PLATE_PROFILE.plateFormat}) 車牌樣本，等待輪詢 ${MVDIS_PICK_NO_URL}。`,
     source: 'db'
   }
 ];
@@ -43,7 +52,7 @@ let logs: ScraperLog[] = [
 let scraperStatus: ScraperStatus = {
   isRunning: false,
   lastRunTime: new Date().toISOString(),
-  totalScraped: 0,
+  totalScraped: plates.length,
   captchaSuccessRate: 100.0,
   successCount: 0,
   failCount: 0
@@ -71,18 +80,17 @@ function runSimulatedCrawlerStep() {
   if (!scraperStatus.isRunning) return;
 
   const step = Math.floor(Math.random() * 5);
-  const selectedOffice = MOTOR_VEHICLE_OFFICES[Math.floor(Math.random() * MOTOR_VEHICLE_OFFICES.length)];
+  const selectedOffice = TRACKED_MOTOR_VEHICLE_OFFICES[Math.floor(Math.random() * TRACKED_MOTOR_VEHICLE_OFFICES.length)];
   const selectedStation = selectedOffice.stations[Math.floor(Math.random() * selectedOffice.stations.length)];
 
   switch (step) {
     case 0: { // Connect & Rotation
-      const proxies = ['114.34.12.8:8080', '61.220.100.9:3128', '210.242.155.10:8123', '59.120.21.1:80'];
-      const chosenProxy = proxies[Math.floor(Math.random() * proxies.length)];
-      addScraperLog('info', 'proxy', `切換輸出節點 -> ${chosenProxy}，更換 User-Agent 中`);
+      const nextDelay = 60 + Math.floor(Math.random() * 120);
+      addScraperLog('info', 'proxy', `低頻輪詢節流中，下一輪官方查詢至少間隔 ${nextDelay} 秒`);
       break;
     }
     case 1: { // Hit index URL & fetch CAPTCHA
-      addScraperLog('info', 'http', `觸發選號查詢頁: https://www.mvdis.gov.tw/.../queryPickNo`);
+      addScraperLog('info', 'http', `觸發選號查詢頁: ${MVDIS_PICK_NO_URL}`);
       addScraperLog('info', 'captcha', `下載驗證碼圖片 [CAPTCHA] -> /captcha.jpg?t=${Date.now()}`);
       break;
     }
@@ -91,17 +99,17 @@ function runSimulatedCrawlerStep() {
       const isSuccess = Math.random() < scraperStatus.captchaSuccessRate / 100;
       if (isSuccess) {
         scraperStatus.successCount++;
-        addScraperLog('success', 'captcha', `[AI ddddocr] 驗證碼識別成功，耗時 ${solveTime}ms (辨識率: ${scraperStatus.captchaSuccessRate}%)`);
+        addScraperLog('success', 'captcha', `[人工驗證] 驗證碼確認成功，耗時 ${solveTime}ms (辨識率: ${scraperStatus.captchaSuccessRate}%)`);
       } else {
         scraperStatus.failCount++;
-        addScraperLog('error', 'captcha', `[AI ddddocr] 驗證碼辨識錯誤，重新取得 Session Token 中...`);
+        addScraperLog('error', 'captcha', `[人工驗證] 驗證碼確認失敗，重新取得 Session Token 中...`);
       }
       // Recalculate success rate
       scraperStatus.captchaSuccessRate = parseFloat(((scraperStatus.successCount / (scraperStatus.successCount + scraperStatus.failCount)) * 100).toFixed(1));
       break;
     }
     case 3: { // HTTP POST payload and HTML Parse
-      addScraperLog('info', 'http', `發送 POST 查詢載荷: officeCode=${selectedOffice.code}, stationCode=${selectedStation.code}, type=ordinary-car`);
+      addScraperLog('info', 'http', `發送 POST 查詢載荷: officeCode=${selectedOffice.code}, stationCode=${selectedStation.code}, vehicle=自小客車, energy=非電能, style=新式車牌`);
       addScraperLog('info', 'parser', `監理站 HTML 回傳，格式解析中...`);
 
       // Generate 1-3 new plates and add them to global in-memory DB
@@ -215,6 +223,15 @@ app.get('/api/plates', (req, res) => {
   });
 });
 
+// GET /api/config - Expose the monitored target profile to the UI
+app.get('/api/config', (_req, res) => {
+  res.json({
+    pickNoUrl: MVDIS_PICK_NO_URL,
+    targetProfile: TARGET_PLATE_PROFILE,
+    offices: TRACKED_MOTOR_VEHICLE_OFFICES,
+  });
+});
+
 // GET /api/stats - Calculate real-time stats
 app.get('/api/stats', (req, res) => {
   const categoryCounts: Record<PlateCategory, number> = {
@@ -271,11 +288,11 @@ app.get('/api/scraper/status', (req, res) => {
 // POST /api/plates/trigger-crawl - Manual trigger that adds random plate from a specific region immediately
 app.post('/api/plates/trigger-crawl', (req, res) => {
   const { officeId, stationId } = req.body;
-  const office = MOTOR_VEHICLE_OFFICES.find(o => o.id === officeId) || MOTOR_VEHICLE_OFFICES[0];
+  const office = TRACKED_MOTOR_VEHICLE_OFFICES.find(o => o.id === officeId) || TRACKED_MOTOR_VEHICLE_OFFICES[0];
   const station = office.stations.find(s => s.id === stationId) || office.stations[0];
 
   addScraperLog('info', 'http', `[手動觸發] 發送單點網頁排程: 監理站 ID=${office.code}, Station=${station.code}`);
-  addScraperLog('info', 'captcha', `加載驗證碼並即時解密中...`);
+  addScraperLog('info', 'captcha', `載入驗證碼並等待合規驗證流程...`);
 
   // Force-add 3 plates to this station
   const added: Plate[] = [];

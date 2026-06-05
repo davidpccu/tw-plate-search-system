@@ -93,10 +93,10 @@ export function analyzePlateNumber(digits: string): { category: PlateCategory; p
 
 // Prefix series list
 const LETTER_SERIES = [
-  'BMY', 'BMZ', 'BNA', 'BNB', 'BNC', 'BND', 'BNE', 'BNF', 'BNG', 'BNH',
-  'BNJ', 'BNK', 'BNL', 'BNM', 'BNN', 'BNP', 'BNQ', 'BNR', 'BNS', 'BNT',
-  'BNU', 'BNV', 'BNW', 'BNX', 'BNY', 'BNZ', 'BPA', 'BPB', 'BPC', 'BPD',
-  'BPE', 'BPF', 'BPG', 'BPH', 'BPJ', 'BPK', 'BPL', 'BPM', 'BPN', 'BPP'
+  'CAA', 'CAB', 'CAC', 'CAD', 'CAE', 'CAF', 'CAG', 'CAH', 'CAJ', 'CAK',
+  'CAL', 'CAM', 'CAN', 'CAP', 'CAQ', 'CAR', 'CAS', 'CAT', 'CAU', 'CAV',
+  'CAW', 'CAX', 'CAY', 'CAZ', 'CBA', 'CBB', 'CBC', 'CBD', 'CBE', 'CBF',
+  'CBG', 'CBH', 'CBJ', 'CBK', 'CBL', 'CBM', 'CBN', 'CBP', 'CBQ', 'CBR'
 ];
 
 // Generate dynamic plate

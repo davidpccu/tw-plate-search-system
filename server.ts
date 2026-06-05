@@ -15,27 +15,27 @@ const PORT = process.env.PORT ? parseInt(process.env.PORT, 10) : 3000;
 app.use(express.json());
 
 // In-Memory Database
-let plates: Plate[] = generateInitialPlates(300);
+let plates: Plate[] = [];
 let logs: ScraperLog[] = [
   {
     id: 'init-1',
-    timestamp: new Date(Date.now() - 3600000).toISOString(),
+    timestamp: new Date().toISOString(),
     level: 'info',
     message: '監理站選號自動化系統 - 爬蟲模組啟動成功。',
     source: 'db'
   },
   {
     id: 'init-2',
-    timestamp: new Date(Date.now() - 3500000).toISOString(),
+    timestamp: new Date().toISOString(),
     level: 'info',
     message: '全域代理 IP 池 (Proxy Pool) 初始化，可用節點共 45 個。',
     source: 'proxy'
   },
   {
     id: 'init-3',
-    timestamp: new Date(Date.now() - 3400000).toISOString(),
+    timestamp: new Date().toISOString(),
     level: 'success',
-    message: '本機 SQL 輕量暫存區就緒，已載入 300 筆最新車牌。',
+    message: '本機暫存區就緒，等待爬蟲啟動獲取即時數據。',
     source: 'db'
   }
 ];
@@ -43,10 +43,10 @@ let logs: ScraperLog[] = [
 let scraperStatus: ScraperStatus = {
   isRunning: false,
   lastRunTime: new Date().toISOString(),
-  totalScraped: 300,
-  captchaSuccessRate: 94.2,
-  successCount: 42,
-  failCount: 3
+  totalScraped: 0,
+  captchaSuccessRate: 100.0,
+  successCount: 0,
+  failCount: 0
 };
 
 // Background simulated scraping interval
